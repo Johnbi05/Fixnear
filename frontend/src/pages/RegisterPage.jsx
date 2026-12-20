@@ -18,7 +18,9 @@ import {
   UserCheck,
   Users,
   Lightbulb,
-  Check
+  Check,
+  CreditCard,
+  FileText
 } from 'lucide-react';
 
 const EMAIL_TYPO_MAP = {
@@ -50,6 +52,8 @@ export const RegisterPage = () => {
     full_name: '',
     email: '',
     phone: '',
+    id_type: '',
+    id_number: '',
     department: 'Roads & Streetlights',
     admin_setup_code: '',
     password: '',
@@ -58,6 +62,9 @@ export const RegisterPage = () => {
 
   const [emailError, setEmailError] = useState('');
   const [emailTypoSuggestion, setEmailTypoSuggestion] = useState(null);
+  const [phoneError, setPhoneError] = useState('');
+  const [idTypeError, setIdTypeError] = useState('');
+  const [idNumberError, setIdNumberError] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -70,6 +77,9 @@ export const RegisterPage = () => {
       setSelectedRole(queryRole.toLowerCase());
       setError('');
       setFieldErrors({});
+      setPhoneError('');
+      setIdTypeError('');
+      setIdNumberError('');
       setSuccessMsg('');
     }
   }, [queryRole]);
@@ -78,6 +88,9 @@ export const RegisterPage = () => {
     setSelectedRole(roleKey);
     setError('');
     setFieldErrors({});
+    setPhoneError('');
+    setIdTypeError('');
+    setIdNumberError('');
     setSuccessMsg('');
     navigate(`/register?role=${roleKey}`, { replace: true });
   };
@@ -130,6 +143,114 @@ export const RegisterPage = () => {
     if (name === 'email') {
       setEmailError('');
       setEmailTypoSuggestion(null);
+    }
+  };
+
+  // Citizen-specific handlers (Staff & Admin remain unchanged)
+  const handleCitizenPhoneChange = (e) => {
+    const raw = e.target.value;
+    if (error) setError('');
+    if (fieldErrors.phone) {
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        delete next.phone;
+        return next;
+      });
+    }
+
+    if (/[^0-9]/.test(raw)) {
+      setPhoneError('Please enter a valid 10-digit mobile number.');
+    } else {
+      setPhoneError('');
+    }
+
+    const digitsOnly = raw.replace(/[^0-9]/g, '').slice(0, 10);
+    setFormData(prev => ({ ...prev, phone: digitsOnly }));
+  };
+
+  const handleCitizenPhoneBlur = () => {
+    if (!/^[0-9]{10}$/.test(formData.phone)) {
+      setPhoneError('Please enter a valid 10-digit mobile number.');
+    } else {
+      setPhoneError('');
+    }
+  };
+
+  const handleIdTypeChange = (type) => {
+    setFormData(prev => ({ ...prev, id_type: type, id_number: '' }));
+    setIdTypeError('');
+    setIdNumberError('');
+    if (error) setError('');
+    if (fieldErrors.id_type || fieldErrors.id_number) {
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        delete next.id_type;
+        delete next.id_number;
+        return next;
+      });
+    }
+  };
+
+  const handleIdTypeKeyDown = (e, type) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      handleIdTypeChange(type);
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      handleIdTypeChange(type === 'aadhaar' ? 'voter_id' : 'aadhaar');
+    }
+  };
+
+  const handleIdNumberChange = (e) => {
+    const raw = e.target.value;
+    if (error) setError('');
+    if (fieldErrors.id_number) {
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        delete next.id_number;
+        return next;
+      });
+    }
+
+    if (formData.id_type === 'aadhaar') {
+      if (/[^0-9]/.test(raw)) {
+        setIdNumberError('Please enter a valid 12-digit Aadhaar number (digits only).');
+      } else {
+        setIdNumberError('');
+      }
+      const digitsOnly = raw.replace(/[^0-9]/g, '').slice(0, 12);
+      setFormData(prev => ({ ...prev, id_number: digitsOnly }));
+    } else if (formData.id_type === 'voter_id') {
+      const upper = raw.toUpperCase();
+      if (/[^A-Z0-9]/.test(upper)) {
+        setIdNumberError('Please enter a valid Voter ID number (3 letters followed by 7 digits, e.g. ABC1234567).');
+      } else {
+        setIdNumberError('');
+      }
+      const cleaned = upper.replace(/[^A-Z0-9]/g, '').slice(0, 10);
+      setFormData(prev => ({ ...prev, id_number: cleaned }));
+    }
+  };
+
+  const handleIdNumberBlur = () => {
+    const value = formData.id_number.trim();
+    if (formData.id_type === 'aadhaar') {
+      if (!value) {
+        setIdNumberError('Please enter your 12-digit Aadhaar number.');
+      } else if (!/^[0-9]{12}$/.test(value)) {
+        setIdNumberError('Please enter a valid 12-digit Aadhaar number.');
+      } else {
+        setIdNumberError('');
+      }
+    } else if (formData.id_type === 'voter_id') {
+      const upper = value.toUpperCase();
+      if (!upper) {
+        setIdNumberError('Please enter your Voter ID number.');
+      } else if (!/^[A-Z]{3}[0-9]{7}$/.test(upper)) {
+        setIdNumberError('Please enter a valid Voter ID number (3 letters followed by 7 digits, e.g. ABC1234567).');
+      } else {
+        setIdNumberError('');
+      }
     }
   };
 
@@ -223,15 +344,69 @@ export const RegisterPage = () => {
   const isNameValid = formData.full_name.trim().length >= 2;
   const isEmailValid = formData.email.trim().length > 0 && !emailError && !/\s/.test(formData.email);
   const isAdminCodeValid = selectedRole !== 'admin' || formData.admin_setup_code.trim().length > 0;
+  const isCitizenPhoneValid = selectedRole !== 'citizen' || /^[0-9]{10}$/.test(formData.phone);
+  const isCitizenIdTypeValid = selectedRole !== 'citizen' || formData.id_type === 'aadhaar' || formData.id_type === 'voter_id';
+  const isCitizenIdNumberValid =
+    selectedRole !== 'citizen' ||
+    (formData.id_type === 'aadhaar'
+      ? /^[0-9]{12}$/.test(formData.id_number)
+      : formData.id_type === 'voter_id'
+      ? /^[A-Z]{3}[0-9]{7}$/.test(formData.id_number)
+      : false);
 
   // Form validity for enabling submit button
-  const isFormValid = isNameValid && isEmailValid && isPasswordValid && isConfirmMatch && isAdminCodeValid;
+  const isFormValid =
+    isNameValid &&
+    isEmailValid &&
+    isCitizenPhoneValid &&
+    isCitizenIdTypeValid &&
+    isCitizenIdNumberValid &&
+    isPasswordValid &&
+    isConfirmMatch &&
+    isAdminCodeValid;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setFieldErrors({});
     setSuccessMsg('');
+
+    if (selectedRole === 'citizen') {
+      if (!/^[0-9]{10}$/.test(formData.phone)) {
+        setPhoneError('Please enter a valid 10-digit mobile number.');
+        setError('Please enter a valid 10-digit mobile number.');
+        return;
+      }
+      if (formData.id_type !== 'aadhaar' && formData.id_type !== 'voter_id') {
+        setIdTypeError('Please select Aadhaar Card or Voter ID Card.');
+        setError('Please select Aadhaar Card or Voter ID Card.');
+        return;
+      }
+      if (formData.id_type === 'aadhaar') {
+        if (!formData.id_number.trim()) {
+          setIdNumberError('Please enter your 12-digit Aadhaar number.');
+          setError('Please enter your 12-digit Aadhaar number.');
+          return;
+        }
+        if (!/^[0-9]{12}$/.test(formData.id_number.trim())) {
+          setIdNumberError('Please enter a valid 12-digit Aadhaar number.');
+          setError('Please enter a valid 12-digit Aadhaar number.');
+          return;
+        }
+      } else if (formData.id_type === 'voter_id') {
+        const normalizedVoterId = formData.id_number.trim().toUpperCase();
+        if (!normalizedVoterId) {
+          setIdNumberError('Please enter your Voter ID number.');
+          setError('Please enter your Voter ID number.');
+          return;
+        }
+        if (!/^[A-Z]{3}[0-9]{7}$/.test(normalizedVoterId)) {
+          setIdNumberError('Please enter a valid Voter ID number (3 letters followed by 7 digits, e.g. ABC1234567).');
+          setError('Please enter a valid Voter ID number (3 letters followed by 7 digits, e.g. ABC1234567).');
+          return;
+        }
+      }
+    }
 
     if (!isPasswordValid) {
       setError('Please ensure your password meets all required security criteria.');
@@ -260,7 +435,13 @@ export const RegisterPage = () => {
         confirm_password: formData.confirm_password
       };
 
-      if (selectedRole === 'staff') {
+      if (selectedRole === 'citizen') {
+        payload.id_type = formData.id_type;
+        payload.id_number =
+          formData.id_type === 'voter_id'
+            ? formData.id_number.trim().toUpperCase()
+            : formData.id_number.trim();
+      } else if (selectedRole === 'staff') {
         payload.department = formData.department;
       } else if (selectedRole === 'admin') {
         payload.admin_setup_code = formData.admin_setup_code.trim();
@@ -514,7 +695,12 @@ export const RegisterPage = () => {
             {/* Phone Number */}
             <div className="form-group" style={{ marginBottom: '1rem' }}>
               <label htmlFor="reg-phone" className="form-label" style={{ fontWeight: 600, color: '#334155' }}>
-                Phone Number <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: 400 }}>(Optional for recovery)</span>
+                Phone Number{' '}
+                {selectedRole === 'citizen' ? (
+                  <span style={{ color: '#ef4444' }}>*</span>
+                ) : (
+                  <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: 400 }}>(Optional for recovery)</span>
+                )}
               </label>
               <div style={{ position: 'relative' }}>
                 <input
@@ -522,20 +708,158 @@ export const RegisterPage = () => {
                   type="tel"
                   name="phone"
                   className="form-input"
-                  placeholder="+91 98765 43210"
+                  placeholder={selectedRole === 'citizen' ? 'Enter 10-digit mobile number' : '+91 98765 43210'}
                   value={formData.phone}
-                  onChange={handleChange}
+                  onChange={selectedRole === 'citizen' ? handleCitizenPhoneChange : handleChange}
+                  onBlur={selectedRole === 'citizen' ? handleCitizenPhoneBlur : undefined}
+                  maxLength={selectedRole === 'citizen' ? 10 : undefined}
+                  inputMode={selectedRole === 'citizen' ? 'numeric' : undefined}
+                  required={selectedRole === 'citizen'}
+                  aria-required={selectedRole === 'citizen' ? 'true' : undefined}
+                  aria-invalid={selectedRole === 'citizen' && (phoneError || fieldErrors.phone) ? 'true' : 'false'}
                   autoComplete="tel"
-                  style={{ paddingLeft: '2.5rem' }}
+                  style={{
+                    paddingLeft: '2.5rem',
+                    borderColor: selectedRole === 'citizen' && (phoneError || fieldErrors.phone) ? '#fca5a5' : undefined
+                  }}
                 />
                 <Phone size={16} style={{ position: 'absolute', left: '0.875rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               </div>
-              {fieldErrors.phone && (
-                <small style={{ color: '#b91c1c', fontSize: '0.75rem', display: 'block', marginTop: '0.25rem' }}>
-                  {fieldErrors.phone[0]}
-                </small>
+              {((selectedRole === 'citizen' && phoneError) || fieldErrors.phone) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.35rem' }}>
+                  <AlertCircle size={14} />
+                  <span>{(selectedRole === 'citizen' && phoneError) || fieldErrors.phone[0]}</span>
+                </div>
               )}
             </div>
+
+            {/* Identity Verification strictly for Citizen */}
+            {selectedRole === 'citizen' && (
+              <>
+                <div className="form-group" style={{ marginBottom: formData.id_type ? '1rem' : '1rem' }}>
+                  <label className="form-label" style={{ fontWeight: 600, color: '#334155', marginBottom: '0.5rem' }}>
+                    Identity Verification <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <div
+                    role="radiogroup"
+                    aria-label="Identity Verification"
+                    aria-required="true"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, 1fr)',
+                      gap: '0.5rem'
+                    }}
+                  >
+                    {[
+                      { key: 'aadhaar', label: 'Aadhaar Card', icon: CreditCard },
+                      { key: 'voter_id', label: 'Voter ID Card', icon: FileText }
+                    ].map((opt) => {
+                      const IconComponent = opt.icon;
+                      const isSelected = formData.id_type === opt.key;
+                      return (
+                        <div
+                          key={opt.key}
+                          id={`reg-id-option-${opt.key}`}
+                          role="radio"
+                          aria-checked={isSelected}
+                          tabIndex={0}
+                          onClick={() => handleIdTypeChange(opt.key)}
+                          onKeyDown={(e) => handleIdTypeKeyDown(e, opt.key)}
+                          style={{
+                            padding: '0.75rem 0.5rem',
+                            borderRadius: '0.5rem',
+                            border: isSelected ? '2px solid #0d9488' : '1px solid #e2e8f0',
+                            backgroundColor: isSelected ? '#f0fdfa' : '#ffffff',
+                            color: isSelected ? '#0f766e' : '#64748b',
+                            boxShadow: isSelected ? '0 0 0 1px #0d9488, 0 1px 3px rgba(13, 148, 136, 0.15)' : 'none',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.45rem',
+                            transition: 'all 0.15s ease',
+                            outline: 'none',
+                            textAlign: 'center'
+                          }}
+                        >
+                          <IconComponent
+                            size={18}
+                            color={isSelected ? '#0d9488' : '#94a3b8'}
+                            strokeWidth={isSelected ? 2.4 : 2}
+                          />
+                          <span style={{ fontSize: '0.8125rem', fontWeight: isSelected ? 700 : 500 }}>
+                            {opt.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {(idTypeError || fieldErrors.id_type) && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.35rem' }}>
+                      <AlertCircle size={14} />
+                      <span>{idTypeError || fieldErrors.id_type[0]}</span>
+                    </div>
+                  )}
+                  <small style={{ color: '#64748b', fontSize: '0.72rem', display: 'block', marginTop: '0.35rem' }}>
+                    Format validation only. Full ID numbers are not stored in plain text or exposed.
+                  </small>
+                </div>
+
+                {/* Dynamic ID Number Input Field — rendered ONLY after selection */}
+                {formData.id_type && (
+                  <div className="form-group" style={{ marginBottom: '1rem' }}>
+                    <label htmlFor="reg-id-number" className="form-label" style={{ fontWeight: 600, color: '#334155' }}>
+                      {formData.id_type === 'aadhaar' ? 'Aadhaar Number' : 'Voter ID Number'}{' '}
+                      <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        key={formData.id_type}
+                        id="reg-id-number"
+                        type="text"
+                        name="id_number"
+                        className="form-input"
+                        placeholder={
+                          formData.id_type === 'aadhaar'
+                            ? 'Enter 12-digit Aadhaar number'
+                            : 'Enter Voter ID number'
+                        }
+                        value={formData.id_number}
+                        onChange={handleIdNumberChange}
+                        onBlur={handleIdNumberBlur}
+                        maxLength={formData.id_type === 'aadhaar' ? 12 : 10}
+                        inputMode={formData.id_type === 'aadhaar' ? 'numeric' : 'text'}
+                        required
+                        aria-required="true"
+                        aria-invalid={idNumberError || fieldErrors.id_number ? 'true' : 'false'}
+                        autoComplete="off"
+                        style={{
+                          paddingLeft: '2.5rem',
+                          textTransform: formData.id_type === 'voter_id' ? 'uppercase' : 'none',
+                          borderColor: idNumberError || fieldErrors.id_number ? '#fca5a5' : undefined
+                        }}
+                      />
+                      {formData.id_type === 'aadhaar' ? (
+                        <CreditCard size={16} style={{ position: 'absolute', left: '0.875rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                      ) : (
+                        <FileText size={16} style={{ position: 'absolute', left: '0.875rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                      )}
+                    </div>
+                    {formData.id_type === 'voter_id' && !idNumberError && !fieldErrors.id_number && (
+                      <small style={{ color: '#64748b', fontSize: '0.72rem', display: 'block', marginTop: '0.25rem' }}>
+                        Format: 3 English letters followed by 7 digits (e.g. ABC1234567)
+                      </small>
+                    )}
+                    {(idNumberError || fieldErrors.id_number) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.35rem' }}>
+                        <AlertCircle size={14} />
+                        <span>{idNumberError || fieldErrors.id_number[0]}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
 
             {/* Department field strictly for Staff */}
             {selectedRole === 'staff' && (

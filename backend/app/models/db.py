@@ -5,6 +5,40 @@ import pymysql.cursors
 from flask import current_app, g
 
 _mysql_unreachable = False
+_mysql_schema_checked = False
+
+
+def _ensure_mysql_identity_columns(conn):
+    """Non-destructively ensure citizen identity columns exist on MySQL users table."""
+    global _mysql_schema_checked
+    if _mysql_schema_checked:
+        return
+    try:
+        with conn.cursor() as cur:
+            for col_name, col_def in (
+                ('id_type', 'VARCHAR(20) DEFAULT NULL'),
+                ('id_number_hash', 'VARCHAR(255) DEFAULT NULL'),
+                ('id_last4', 'VARCHAR(4) DEFAULT NULL'),
+            ):
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'users'
+                      AND COLUMN_NAME = %s
+                    """,
+                    (col_name,),
+                )
+                row = cur.fetchone()
+                if row and row.get('cnt', 0) == 0:
+                    cur.execute(f"ALTER TABLE `users` ADD COLUMN `{col_name}` {col_def}")
+        conn.commit()
+        _mysql_schema_checked = True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 def get_db():
     """Retrieve or create the database connection for the current application context."""
@@ -27,6 +61,7 @@ def get_db():
                     connect_timeout=0.2
                 )
                 g.db_type = 'mysql'
+                _ensure_mysql_identity_columns(g.db)
             except Exception as e:
                 _mysql_unreachable = True
                 current_app.logger.warning(f"Could not connect to MySQL server ({e}). Falling back to SQLite.")
@@ -115,6 +150,9 @@ def init_sqlite_schema(conn):
         role TEXT NOT NULL DEFAULT 'citizen',
         approval_status TEXT NOT NULL DEFAULT 'approved',
         department TEXT,
+        id_type TEXT,
+        id_number_hash TEXT,
+        id_last4 TEXT,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
@@ -193,6 +231,21 @@ def init_sqlite_schema(conn):
 
     try:
         cur.execute("ALTER TABLE users ADD COLUMN department TEXT")
+    except Exception:
+        pass
+
+    try:
+        cur.execute("ALTER TABLE users ADD COLUMN id_type TEXT")
+    except Exception:
+        pass
+
+    try:
+        cur.execute("ALTER TABLE users ADD COLUMN id_number_hash TEXT")
+    except Exception:
+        pass
+
+    try:
+        cur.execute("ALTER TABLE users ADD COLUMN id_last4 TEXT")
     except Exception:
         pass
 

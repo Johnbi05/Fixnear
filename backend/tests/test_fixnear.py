@@ -50,6 +50,8 @@ def test_citizen_registration_success(client):
         'name': 'Test Citizen A',
         'email': 'citizen.a@test.com',
         'phone': '9876543210',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     assert res.status_code == 201
@@ -64,6 +66,9 @@ def test_public_registration_cannot_spoof_admin_or_staff(client):
     res = client.post('/api/auth/register', json={
         'name': 'Hacker Impersonator',
         'email': 'hacker@test.com',
+        'phone': '9876543211',
+        'id_type': 'voter_id',
+        'id_number': 'ABC1234567',
         'password': 'Password@123',
         'role': 'admin' # Attempting privilege escalation
     })
@@ -76,11 +81,17 @@ def test_duplicate_email_registration_rejected(client):
     client.post('/api/auth/register', json={
         'name': 'Original User',
         'email': 'duplicate@test.com',
+        'phone': '9876543212',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     res = client.post('/api/auth/register', json={
         'name': 'Duplicate User',
         'email': 'duplicate@test.com',
+        'phone': '9876543212',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     assert res.status_code in (400, 409)
@@ -91,6 +102,9 @@ def test_invalid_login_credentials(client):
     client.post('/api/auth/register', json={
         'name': 'Valid User',
         'email': 'valid@test.com',
+        'phone': '9876543213',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'CorrectPassword1'
     })
     res = client.post('/api/auth/login', json={
@@ -105,6 +119,9 @@ def test_auth_me_endpoint(client):
     reg = client.post('/api/auth/register', json={
         'name': 'Me Profile User',
         'email': 'me.user@test.com',
+        'phone': '9876543214',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     token = reg.get_json()['data']['token']
@@ -119,6 +136,9 @@ def test_token_revocation_on_logout(client):
     reg = client.post('/api/auth/register', json={
         'name': 'Logout User',
         'email': 'logout@test.com',
+        'phone': '9876543215',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     token = reg.get_json()['data']['token']
@@ -142,6 +162,9 @@ def test_complaint_submission_and_human_readable_code(client):
     reg = client.post('/api/auth/register', json={
         'name': 'Reporting Citizen',
         'email': 'reporter@test.com',
+        'phone': '9876543216',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     token = reg.get_json()['data']['token']
@@ -167,6 +190,9 @@ def test_citizen_account_isolation(client):
     reg_a = client.post('/api/auth/register', json={
         'name': 'Citizen Alpha',
         'email': 'alpha@test.com',
+        'phone': '9876543217',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     token_a = reg_a.get_json()['data']['token']
@@ -174,6 +200,9 @@ def test_citizen_account_isolation(client):
     reg_b = client.post('/api/auth/register', json={
         'name': 'Citizen Beta',
         'email': 'beta@test.com',
+        'phone': '9876543218',
+        'id_type': 'voter_id',
+        'id_number': 'ABC1234567',
         'password': 'Password@123'
     })
     token_b = reg_b.get_json()['data']['token']
@@ -210,6 +239,9 @@ def test_duplicate_detection_warns_on_similar_complaint(client):
     reg = client.post('/api/auth/register', json={
         'name': 'Citizen User',
         'email': 'duplicate.check@test.com',
+        'phone': '9876543219',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     token = reg.get_json()['data']['token']
@@ -260,6 +292,9 @@ def test_full_complaint_lifecycle(client, app):
     reg_cit = client.post('/api/auth/register', json={
         'name': 'Citizen Workflow Tester',
         'email': 'workflow.citizen@test.com',
+        'phone': '9876543220',
+        'id_type': 'aadhaar',
+        'id_number': '123456789012',
         'password': 'Password@123'
     })
     cit_token = reg_cit.get_json()['data']['token']
@@ -466,7 +501,9 @@ def test_citizen_cap_rejection(app, client):
         res = client.post('/api/auth/register/citizen', json={
             'name': f'Citizen {i}',
             'email': f'citizen{i}@test.com',
-            'phone': f'+91 98765 4321{i}',
+            'phone': f'987654321{i}',
+            'id_type': 'aadhaar',
+            'id_number': f'12345678901{i}',
             'password': 'Password@123'
         })
         assert res.status_code == 201
@@ -475,7 +512,9 @@ def test_citizen_cap_rejection(app, client):
     res4 = client.post('/api/auth/register/citizen', json={
         'name': 'Citizen 4',
         'email': 'citizen4@test.com',
-        'phone': '+91 98765 43219',
+        'phone': '9876543219',
+        'id_type': 'aadhaar',
+        'id_number': '123456789019',
         'password': 'Password@123'
     })
     assert res4.status_code == 409
@@ -623,6 +662,9 @@ def test_client_sent_role_is_ignored_on_register(app, client):
     res1 = client.post('/api/auth/register/citizen', json={
         'name': 'Spoof Citizen',
         'email': 'spoof1@test.com',
+        'phone': '9876543299',
+        'id_type': 'voter_id',
+        'id_number': 'XYZ9876543',
         'password': 'Password@123',
         'role': 'admin' # Should be ignored!
     })

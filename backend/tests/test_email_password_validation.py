@@ -282,7 +282,9 @@ def test_register_each_role_and_client_role_ignored(client, app):
     res_cit = client.post('/api/auth/register/citizen', json={
         "name": "Kavita Citizen",
         "email": "kavita.citizen@example.com",
-        "phone": "+91 98765 00111",
+        "phone": "9876500111",
+        "id_type": "aadhaar",
+        "id_number": "123456789012",
         "password": "Password@123",
         "confirm_password": "Password@123",
         "role": "admin"  # Client-sent role MUST be ignored

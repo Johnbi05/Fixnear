@@ -420,3 +420,74 @@ def validate_contact_phone(phone_input: str, is_required: bool = False):
         'errors': []
     }
 
+
+def validate_citizen_phone(phone_input):
+    """
+    Validate mandatory phone number for Citizen Registration.
+    Requires exactly 10 digits, numbers only (rejects empty, letters,
+    special characters, and lengths other than 10).
+    """
+    error_msg = "Please enter a valid 10-digit mobile number."
+    if phone_input is None or not isinstance(phone_input, str):
+        return {'is_valid': False, 'normalized_phone': None, 'errors': [error_msg]}
+
+    cleaned = phone_input.strip()
+    if not cleaned or not re.fullmatch(r'[0-9]{10}', cleaned):
+        return {'is_valid': False, 'normalized_phone': None, 'errors': [error_msg]}
+
+    return {'is_valid': True, 'normalized_phone': cleaned, 'errors': []}
+
+
+def validate_citizen_identity(id_type_input, id_number_input):
+    """
+    Validate mandatory identity verification fields for Citizen Registration.
+    Format validation only (not official government verification):
+      - id_type must be 'aadhaar' or 'voter_id'.
+      - aadhaar: exactly 12 digits (numbers only).
+      - voter_id: 3 English letters followed by 7 digits (case-insensitive, normalized to uppercase).
+    Returns dict:
+      {
+        'is_valid': bool,
+        'id_type': str or None,
+        'id_number': str or None,
+        'fields': dict[str, list[str]]
+      }
+    """
+    fields = {}
+    id_type = str(id_type_input).strip().lower() if isinstance(id_type_input, str) else ''
+
+    if id_type not in ('aadhaar', 'voter_id'):
+        fields['id_type'] = ["Please select Aadhaar Card or Voter ID Card."]
+
+    raw_number = id_number_input.strip() if isinstance(id_number_input, str) else ''
+
+    if not raw_number:
+        if id_type == 'aadhaar':
+            fields['id_number'] = ["Please enter your 12-digit Aadhaar number."]
+        elif id_type == 'voter_id':
+            fields['id_number'] = ["Please enter your Voter ID number."]
+        else:
+            fields['id_number'] = ["ID number is required."]
+        normalized_number = None
+    elif id_type == 'aadhaar':
+        if not re.fullmatch(r'[0-9]{12}', raw_number):
+            fields['id_number'] = ["Please enter a valid 12-digit Aadhaar number."]
+            normalized_number = None
+        else:
+            normalized_number = raw_number
+    elif id_type == 'voter_id':
+        normalized_number = raw_number.upper()
+        if not re.fullmatch(r'[A-Z]{3}[0-9]{7}', normalized_number):
+            fields['id_number'] = ["Please enter a valid Voter ID number (3 letters followed by 7 digits, e.g. ABC1234567)."]
+            normalized_number = None
+    else:
+        normalized_number = None
+
+    return {
+        'is_valid': len(fields) == 0,
+        'id_type': id_type if id_type in ('aadhaar', 'voter_id') else None,
+        'id_number': normalized_number,
+        'fields': fields
+    }
+
+
