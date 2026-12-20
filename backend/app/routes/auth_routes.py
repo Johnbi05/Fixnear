@@ -15,6 +15,8 @@ from app.utils.validators import (
     validate_email_address,
     validate_password_rules,
     validate_account_payload,
+    validate_citizen_phone,
+    validate_citizen_identity,
     validation_error_response
 )
 
@@ -53,12 +55,37 @@ def register_citizen():
     """
     Public citizen registration.
     Enforces MAX_CITIZENS cap on active citizen accounts.
+    Requires mandatory 10-digit mobile number and Aadhaar / Voter ID selection
+    with format validation only (not official government verification).
+    Full ID numbers are never stored in plain text, logged, or returned.
     Client-sent role field is strictly ignored; server assigns 'citizen'.
     """
     data = request.get_json() or {}
     is_valid, sanitized, err_resp = validate_account_payload(data, role='citizen', is_new_account=True)
-    if not is_valid:
-        return validation_error_response(err_resp)
+    combined_fields = dict(err_resp['fields']) if (not is_valid and err_resp) else {}
+
+    # Mandatory 10-digit phone number validation for citizen registration
+    phone_res = validate_citizen_phone(data.get('phone'))
+    if not phone_res['is_valid']:
+        combined_fields['phone'] = phone_res['errors']
+    else:
+        combined_fields.pop('phone', None)
+
+    # Mandatory Aadhaar / Voter ID format validation for citizen registration
+    id_res = validate_citizen_identity(data.get('id_type'), data.get('id_number'))
+    if not id_res['is_valid']:
+        combined_fields.update(id_res['fields'])
+
+    if combined_fields:
+        combined_err = {
+            "error": "validation_failed",
+            "message": "Validation failed.",
+            "fields": combined_fields
+        }
+        if err_resp and err_resp.get('suggestion'):
+            combined_err['suggestion'] = err_resp['suggestion']
+            combined_err['suggested_email'] = err_resp['suggested_email']
+        return validation_error_response(combined_err)
 
     # Enforce MAX_CITIZENS cap on active citizen accounts
     max_citizens = current_app.config.get('MAX_CITIZENS', 20)
@@ -70,18 +97,25 @@ def register_citizen():
         return api_response(False, f"Citizen registration is full ({active_cit_count}/{max_citizens}).", status_code=409)
 
     hashed = hash_password(sanitized['password'])
+    # Protect identity number: store only salted bcrypt hash and last 4 masked chars (never plaintext)
+    id_number_hash = hash_password(id_res['id_number'])
+    id_last4 = id_res['id_number'][-4:]
 
     # Role is strictly hardcoded to 'citizen', approval_status to 'approved'
     result = execute_db(
         """
-        INSERT INTO users (name, email, password_hash, phone, role, approval_status, department, is_active, created_at)
-        VALUES (%s, %s, %s, %s, 'citizen', 'approved', NULL, 1, NOW())
+        INSERT INTO users (name, email, password_hash, phone, role, approval_status, department, id_type, id_number_hash, id_last4, is_active, created_at)
+        VALUES (%s, %s, %s, %s, 'citizen', 'approved', NULL, %s, %s, %s, 1, NOW())
         """,
-        (sanitized['name'], sanitized['email'], hashed, sanitized['phone'])
+        (sanitized['name'], sanitized['email'], hashed, phone_res['normalized_phone'], id_res['id_type'], id_number_hash, id_last4)
     )
 
     user_id = result.get('lastrowid')
-    user = query_db("SELECT id, name, email, phone, role, approval_status, department, created_at FROM users WHERE id = %s", (user_id,), one=True)
+    user = query_db(
+        "SELECT id, name, email, phone, role, approval_status, department, id_type, created_at FROM users WHERE id = %s",
+        (user_id,),
+        one=True
+    )
     user['full_name'] = user['name']
 
     access_token = create_access_token(
